@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { getMe, logout } from '../api/auth'
+import { parseRoles, formatRoles, isAdminUser } from '../hooks/useCurrentUser'
 import logo from '../assets/securedapp-logo.png'
 
 export default function Navbar() {
@@ -16,47 +17,42 @@ export default function Navbar() {
   })
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const onDashboard = location.pathname.startsWith('/dashboard')
-  const formatRoles = (roleStr) => {
-    if (!roleStr) return 'Employee';
-    const mapping = {
-      admin: 'Administrator',
-      sales: 'Sales Cloud',
-      marketing: 'Marketing Teammate',
-      growth: 'Growth Teammate',
-      hr: 'HR Manager',
-      finance: 'Finance Officer',
-      operations: 'Operations Teammate',
-      tech: 'Tech Teammate',
-      user: 'Employee'
-    };
-    return roleStr.split(',')
-      .map(r => mapping[r.trim().toLowerCase()] || r.trim())
-      .join(', ');
-  };
 
   const navLinks = useMemo(() => {
     const links = [{ href: '/', label: 'Home' }]
     if (authed) {
-      const roles = (role || '').split(',').map(r => r.trim().toLowerCase());
-      if (roles.includes('sales')) {
-        links.push(
-          { href: '/dashboard/sales-dashboard', label: 'Team Login', protected: true },
-          { href: '/dashboard/sales/completed', label: 'Completed Deals', protected: true }
-        )
-      } else if (roles.includes('marketing') || roles.includes('growth') || roles.includes('admin')) {
-        links.push({ href: '/dashboard', label: 'Dashboard', protected: true })
-      } else if (roles.includes('hr')) {
-        links.push({ href: '/dashboard/hr-team', label: 'HR Portal', protected: true })
-      } else if (roles.includes('finance')) {
-        links.push({ href: '/dashboard/finance', label: 'Finance Hub', protected: true })
-      } else if (roles.includes('operations')) {
-        links.push({ href: '/dashboard/operations-team', label: 'Operations Portal', protected: true })
-      } else if (roles.includes('tech')) {
-        links.push({ href: '/dashboard/tech-team', label: 'Tech Portal', protected: true })
-      } else {
-        links.push({ href: '/dashboard/leave', label: 'Leaves', protected: true })
+      const roles = parseRoles(role)
+      const added = new Set(['/'])
+      const addLink = (link) => {
+        if (!added.has(link.href)) {
+          added.add(link.href)
+          links.push(link)
+        }
       }
-      links.push({ href: '/dashboard/settings', label: 'Settings', protected: true })
+
+      if (isAdminUser(role) || roles.includes('marketing') || roles.includes('growth')) {
+        addLink({ href: '/dashboard', label: 'Dashboard', protected: true })
+      }
+      if (roles.includes('sales')) {
+        addLink({ href: '/dashboard/sales-dashboard', label: 'Sales Dashboard', protected: true })
+        addLink({ href: '/dashboard/sales/completed', label: 'Completed Deals', protected: true })
+      }
+      if (roles.includes('hr')) {
+        addLink({ href: '/dashboard/hr-team', label: 'HR Portal', protected: true })
+      }
+      if (roles.includes('finance')) {
+        addLink({ href: '/dashboard/finance', label: 'Finance Hub', protected: true })
+      }
+      if (roles.includes('operations')) {
+        addLink({ href: '/dashboard/operations-team', label: 'Operations Portal', protected: true })
+      }
+      if (roles.includes('tech')) {
+        addLink({ href: '/dashboard/tech-team', label: 'Tech Portal', protected: true })
+      }
+      if (links.length === 1) {
+        addLink({ href: '/dashboard/leave', label: 'Leaves', protected: true })
+      }
+      addLink({ href: '/dashboard/settings', label: 'Settings', protected: true })
     }
     return links
   }, [authed, role])
@@ -120,8 +116,6 @@ export default function Navbar() {
     window.dispatchEvent(new Event('auth:changed'))
     navigate('/')
   }
-
-  const dashPath = role === 'sales' ? '/dashboard/sales-dashboard' : '/dashboard'
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 

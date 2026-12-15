@@ -21,7 +21,7 @@ export const getStaffUsers = ({ signal } = {}) => api.get('/users/staff', { sign
 
 // Get active employees filtered by department (ops/admin)
 export const getEmployeesByDepartment = (department) =>
-  api.get('/users/staff', { params: { department } })
+  api.get('/users/by-department', { params: { department } })
 
 // Update user (admin only)
 export const updateUser = (userId, data) => api.put(`/users/${userId}`, data)

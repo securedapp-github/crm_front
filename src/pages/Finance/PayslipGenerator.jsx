@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { getUsersForPayslip, generatePayslip, getAllPayslips, deletePayslip, updatePayslip, getLeavePreviewForPayslip } from '../../api/payslip'
-import { getEmployeeById } from '../../api/employee'
 import { invoiceApi } from '@/invoice/api/invoiceClient'
 import { exportToCSV } from '@/invoice/lib/exportUtils'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -128,31 +127,25 @@ export default function PayslipGenerator() {
       return;
     }
     if (form.userId) {
-      getEmployeeById(form.userId)
-        .then(res => {
-          const emp = res.data.data;
-          if (emp) {
-            const bp = emp.basicPay?.toString() || '0';
-            const auto = calculateBreakdown(bp);
-            setForm(prev => ({
-              ...prev,
-              employeeId: emp.employeeId || '',
-              designation: emp.designation || '',
-              department: emp.department || '',
-              basicPay: bp,
-              ...auto,
-              bankName: emp.bankName || '',
-              accountNumber: emp.accountNumber || '',
-              ifscCode: emp.ifscCode || '',
-              panNumber: emp.panNumber || '',
-              uan: emp.uan || '',
-              pfNumber: emp.pfNumber || ''
-            }));
-          }
-        })
-        .catch(err => {
-          console.error('Failed to load employee details for payslip:', err);
-        });
+      const emp = users.find(u => String(u.id) === String(form.userId));
+      if (emp) {
+        const bp = emp.basicPay?.toString() || '0';
+        const auto = calculateBreakdown(bp);
+        setForm(prev => ({
+          ...prev,
+          employeeId: emp.employeeId || '',
+          designation: emp.designation || '',
+          department: emp.department || '',
+          basicPay: bp,
+          ...auto,
+          bankName: emp.bankName || '',
+          accountNumber: emp.accountNumber || '',
+          ifscCode: emp.ifscCode || '',
+          panNumber: emp.panNumber || '',
+          uan: emp.uan || '',
+          pfNumber: emp.pfNumber || ''
+        }));
+      }
     } else {
       // Clear employee details when userId is empty
       setForm(prev => ({
@@ -175,7 +168,7 @@ export default function PayslipGenerator() {
         pfNumber: ''
       }));
     }
-  }, [form.userId])
+  }, [form.userId, users])
 
   useEffect(() => {
     if (form.userId && form.month && form.year) {

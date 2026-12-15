@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CornerUpRight, X, Users, AlertCircle, ShieldCheck } from 'lucide-react'
+import { normalizeDepartmentKey, parseRoles } from '../hooks/useCurrentUser'
 
 const AUTHORIZED_DEPARTMENTS = ['tech', 'marketing', 'sales', 'hr', 'finance', 'growth', 'operations']
 
@@ -57,17 +58,20 @@ export default function RouteDrawer({ ticket, allStaff = [], onClose, onRoute, s
     }
   }, [ticket, onClose])
 
+  const getStaffDepartments = (u) => {
+    const explicit = normalizeDepartmentKey(u?.department)
+    if (explicit) return [explicit]
+    return [...new Set(parseRoles(u?.role).map(normalizeDepartmentKey).filter(Boolean))]
+  }
+
   const handleDepartmentChange = (e) => {
     const newDept = e.target.value
     setDepartment(newDept)
     // Reset assignee if they don't match the new department
     if (newDept && assigneeId) {
       const selectedStaff = allStaff.find(u => String(u.id) === assigneeId)
-      if (selectedStaff) {
-        const staffDept = (selectedStaff.department || selectedStaff.role || '').trim().toLowerCase()
-        if (staffDept !== newDept) {
-          setAssigneeId('')
-        }
+      if (selectedStaff && !getStaffDepartments(selectedStaff).includes(newDept)) {
+        setAssigneeId('')
       }
     }
   }
@@ -78,9 +82,9 @@ export default function RouteDrawer({ ticket, allStaff = [], onClose, onRoute, s
     if (val) {
       const selectedStaff = allStaff.find(u => String(u.id) === val)
       if (selectedStaff) {
-        const staffDept = (selectedStaff.department || selectedStaff.role || '').trim().toLowerCase()
-        if (staffDept && staffDept !== 'admin' && staffDept !== 'support') {
-          setDepartment(staffDept)
+        const staffDepts = getStaffDepartments(selectedStaff).filter(d => d !== 'admin' && d !== 'support')
+        if (staffDepts.length > 0 && (!department || !staffDepts.includes(department))) {
+          setDepartment(staffDepts[0])
         }
       }
     }
@@ -88,14 +92,14 @@ export default function RouteDrawer({ ticket, allStaff = [], onClose, onRoute, s
 
   const departments = useMemo(() => {
     const fromStaff = allStaff
-      .map((u) => (u.department || u.role || '').trim().toLowerCase())
+      .flatMap((u) => getStaffDepartments(u))
       .filter((d) => d && d !== 'admin' && d !== 'support')
     return [...new Set([...AUTHORIZED_DEPARTMENTS, ...fromStaff])]
   }, [allStaff])
 
   const candidates = useMemo(() => {
     if (!department) return allStaff
-    return allStaff.filter((u) => (u.department || u.role || '').trim().toLowerCase() === department)
+    return allStaff.filter((u) => getStaffDepartments(u).includes(department))
   }, [allStaff, department])
 
   if (!ticket) return null

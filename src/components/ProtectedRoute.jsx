@@ -25,14 +25,22 @@ export default function ProtectedRoute({ children }) {
         const serverAuthed = !!res.data?.authenticated
         if (!serverAuthed) {
           localStorage.removeItem('user')
+          window.dispatchEvent(new Event('auth:changed'))
           setAuthed(false)
         } else {
+          if (res.data?.user) {
+            localStorage.setItem('user', JSON.stringify(res.data.user))
+          }
           setAuthed(true)
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (mounted) {
-          if (!localUser) setAuthed(false)
+          if (err?.response?.status === 401 || !localUser) {
+            localStorage.removeItem('user')
+            window.dispatchEvent(new Event('auth:changed'))
+            setAuthed(false)
+          }
         }
       })
       .finally(() => { if (mounted) setLoading(false) })

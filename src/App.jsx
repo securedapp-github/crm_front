@@ -37,6 +37,7 @@ import GrowthTeam from './pages/Teams/GrowthTeam'
 import OperationsTeam from './pages/Teams/OperationsTeam'
 import TechTeam from './pages/Teams/TechTeam'
 import HRTeam from './pages/Teams/HRTeam'
+import MyProfile from './pages/MyProfile'
 import { ToastProvider } from './components/ToastProvider'
 import TeamMemberDetail from './components/TeamMemberDetail'
 import Settings from './pages/Settings'
@@ -103,6 +104,7 @@ function App() {
               <Route path="operations-team" element={<OperationsTeam />} />
               <Route path="tech-team" element={<TechTeam />} />
               <Route path="hr-team" element={<HRTeam />} />
+              <Route path="my-profile" element={<MyProfile />} />
               <Route path="team/:id" element={<TeamMemberDetail />} />
               <Route path="settings" element={<Settings />} />
 

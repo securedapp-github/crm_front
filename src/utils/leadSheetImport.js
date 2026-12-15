@@ -14,12 +14,11 @@ export function cleanEmail(val) {
   if (bracketMatch && bracketMatch[1]) {
     cleaned = bracketMatch[1].trim()
   }
-  cleaned = cleaned.toLowerCase()
-  // Basic email validation check
-  if (!cleaned.includes('@') || !cleaned.includes('.')) {
+  const emailMatch = cleaned.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)
+  if (!emailMatch) {
     return ''
   }
-  return cleaned
+  return emailMatch[0].toLowerCase()
 }
 
 /**
@@ -50,8 +49,10 @@ export const STANDARD_LEAD_KEYS_MAP = {
     'Business Name', 'Company_Name', 'Brand', 'Firm', 'Account Name', 'Account'
   ],
   email: [
-    'Email', 'Email Address', 'Email ID', 'EmailId', 'Mail', 'Mail ID', 'MailId', 'E-Mail',
-    'E-mail Address', 'Email_Address', 'Contact Email', 'Work Email', 'Primary Email',
+    'Email', 'Emails', 'Email Address', 'Email ID', 'EmailId', 'Email 1', 'Email1',
+    'Mail', 'Mail ID', 'MailId', 'Mail Address', 'Contact Mail', 'Work Mail',
+    'E-Mail', 'E-mail Address', 'E-mail ID', 'Email_Address', 'Contact Email',
+    'Work Email', 'Primary Email', 'Personal Email', 'Business Email', 'Lead Email',
     'User Email', 'Customer Email', 'Official Email', 'E-Mail Address'
   ],
   phone: [
@@ -212,6 +213,20 @@ export function parseLeadExcelSheet(file, isMarketingLead = false) {
               }
             })
           }
+
+          // Recover mailto: hyperlinks when cell display text is not an email
+          Object.keys(worksheet).forEach((cellRef) => {
+            if (cellRef.startsWith('!')) return
+            const cell = worksheet[cellRef]
+            if (cell?.l?.Target && typeof cell.l.Target === 'string' && cell.l.Target.toLowerCase().startsWith('mailto:')) {
+              const currentVal = cell.v !== undefined && cell.v !== null ? String(cell.v) : ''
+              if (!currentVal.includes('@')) {
+                const targetEmail = cell.l.Target.substring(7).split('?')[0].trim()
+                cell.v = targetEmail
+                cell.w = targetEmail
+              }
+            }
+          })
 
           const rows = XLSX.utils.sheet_to_json(worksheet, { defval: '' })
           if (!rows || rows.length === 0) return

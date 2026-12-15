@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { getSalesActivity } from '../../api/sales'
 import { updateUser, permanentDeleteUser } from '../../api/user'
 import Modal from '../../components/Modal'
+import { isAdminUser } from '../../hooks/useCurrentUser'
 
 const formatDateTime = (value) => {
   if (!value) return '—'
@@ -116,7 +117,7 @@ export default function SalesPersonDetails() {
   const user = useMemo(() => {
     try { return JSON.parse(localStorage.getItem('user') || '{}') } catch { return {} }
   }, [])
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = isAdminUser(user)
 
   const loadActivity = useCallback(
     async (withSpinner = true) => {

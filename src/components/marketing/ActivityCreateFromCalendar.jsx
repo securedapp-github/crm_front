@@ -3,6 +3,7 @@ import Modal from '../../components/Modal';
 import { createPost } from '../../api/marketing';
 import { useToast } from '../../components/ToastProvider';
 import { api } from '../../api/auth';
+import { hasAnyRole, isAdminUser } from '../../hooks/useCurrentUser';
 
 export default function ActivityCreateFromCalendar({ date, onClose, onCreated }) {
     const [formData, setFormData] = useState({
@@ -25,7 +26,7 @@ export default function ActivityCreateFromCalendar({ date, onClose, onCreated })
         try {
             const u = JSON.parse(localStorage.getItem('user'));
             setUser(u);
-            if (u && (u.role || '').toLowerCase().includes('sales')) {
+            if (u && hasAnyRole(u, ['sales'])) {
                 setFormData(prev => ({ ...prev, assignedTo: u.id }));
             }
         } catch (e) { console.error(e) }
@@ -143,8 +144,8 @@ export default function ActivityCreateFromCalendar({ date, onClose, onCreated })
                     </div>
                 </div>
 
-                {/* Only show Assign To for non-sales users (e.g. admin) */}
-                {user && user.role !== 'sales' && (
+                {/* Only show Assign To for non-sales users (or admins) */}
+                {user && (!hasAnyRole(user, ['sales']) || isAdminUser(user)) && (
                     <div>
                         <label className="block text-sm font-medium text-slate-700">Assign To</label>
                         <select

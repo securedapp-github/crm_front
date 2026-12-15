@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { loginAdmin, loginSales, requestForgotPasswordOtp, resetPasswordWithOtp, resendForgotOtp } from '../api/auth'
+import { getLandingPath, isAdminUser } from '../hooks/useCurrentUser'
 import Modal from '../components/Modal'
 import logo from '../assets/securedapp-logo.png'
 import { 
@@ -50,21 +51,6 @@ export default function Login() {
     setFpMsg('')
   }
 
-  const getLandingPath = (user) => {
-    if (!user || !user.role) return '/login';
-    const roles = user.role.split(',').map(r => r.trim().toLowerCase());
-    
-    if (roles.includes('admin')) return '/dashboard';
-    if (roles.includes('hr')) return '/dashboard/hr-team';
-    if (roles.includes('finance')) return '/dashboard/finance';
-    if (roles.includes('sales')) return '/dashboard/sales-dashboard';
-    if (roles.includes('marketing') || roles.includes('growth')) return '/dashboard';
-    if (roles.includes('operations')) return '/dashboard/operations-team';
-    if (roles.includes('tech')) return '/dashboard/tech-team';
-    
-    return '/dashboard/leave';
-  }
-
   const onSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
@@ -73,8 +59,7 @@ export default function Login() {
       const res = await loginAdmin(adminForm)
       const user = res.data?.user
       if (!user?.id) throw new Error('Invalid login response')
-      const roles = (user.role || '').split(',').map(r => r.trim().toLowerCase())
-      if (!roles.includes('admin')) throw new Error('Not authorized as admin. Please use Team Login.')
+      if (!isAdminUser(user)) throw new Error('Not authorized as admin. Please use Team Login.')
       localStorage.setItem('user', JSON.stringify(user))
       window.dispatchEvent(new Event('auth:changed'))
       navigate('/dashboard')

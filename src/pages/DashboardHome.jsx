@@ -39,11 +39,7 @@ export default function DashboardHome() {
     } catch (e) {}
   }, [])
 
-  const canSeeRevenue = useMemo(() => {
-    if (!user || !user.role) return false
-    const roles = user.role.split(',').map(r => r.trim().toLowerCase())
-    return roles.includes('admin') || roles.includes('finance')
-  }, [user])
+  const canSeeRevenue = useMemo(() => hasRole(['admin', 'finance']), [hasRole])
 
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)

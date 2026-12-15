@@ -1,6 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { useEffect, useMemo, useState } from "react"
 import { getMe } from "../api/auth"
+import { getLandingPath, parseRoles, isAdminUser } from "../hooks/useCurrentUser"
 import { 
   Home, 
   LayoutDashboard, 
@@ -17,21 +18,6 @@ import {
 } from "lucide-react"
 import BirthdayModal from "../components/BirthdayModal"
 import { getTodayBirthdays } from "../api/user"
-
-const getLandingPath = (user) => {
-  if (!user || !user.role) return '/login';
-  const roles = user.role.split(',').map(r => r.trim().toLowerCase());
-  
-  if (roles.includes('admin')) return '/dashboard';
-  if (roles.includes('hr')) return '/dashboard/hr-team';
-  if (roles.includes('finance')) return '/dashboard/finance';
-  if (roles.includes('sales')) return '/dashboard/sales-dashboard';
-  if (roles.includes('marketing') || roles.includes('growth')) return '/dashboard';
-  if (roles.includes('operations')) return '/dashboard/operations-team';
-  if (roles.includes('tech')) return '/dashboard/tech-team';
-  
-  return '/dashboard/leave';
-}
 
 export default function Dashboard() {
   const location = useLocation()
@@ -99,18 +85,24 @@ export default function Dashboard() {
   }
 
   useEffect(() => {
-    if (checking || !user) return;
-    const roles = (user.role || '').split(',').map(r => r.trim().toLowerCase());
+    if (checking) return;
+    if (!user) {
+      localStorage.removeItem('user');
+      navigate('/login', { replace: true });
+      return;
+    }
+    const roles = parseRoles(user.role);
     
     // admin is superuser
-    if (roles.includes('admin')) return;
+    if (isAdminUser(user)) return;
     
     // Base prefixes allowed for everyone
     const allowedPrefixes = [
       '/dashboard/settings',
       '/dashboard/leave',
       '/dashboard/tickets',
-      '/dashboard/team/'
+      '/dashboard/team/',
+      '/dashboard/my-profile'
     ];
     
     // Add specific prefixes based on roles
@@ -128,14 +120,18 @@ export default function Dashboard() {
     if (roles.includes('growth')) {
       allowedPrefixes.push('/dashboard/growth-team');
       allowedPrefixes.push('/dashboard/marketing');
+      allowedPrefixes.push('/dashboard/marketing-team');
     }
     
     if (roles.includes('hr')) {
       allowedPrefixes.push('/dashboard/hr-team');
+      allowedPrefixes.push('/dashboard/finance/payslip-generator');
     }
     
-    if (roles.includes('finance') || roles.includes('sales') || roles.includes('marketing') || roles.includes('growth')) {
+    if (roles.includes('finance')) {
       allowedPrefixes.push('/dashboard/finance');
+    } else if (roles.includes('sales') || roles.includes('marketing') || roles.includes('growth')) {
+      allowedPrefixes.push('/dashboard/finance/invoice-generator');
     }
     
     if (roles.includes('operations')) {
@@ -156,9 +152,13 @@ export default function Dashboard() {
         return;
       }
     }
-    
-    const isAllowed = allowedPrefixes.some(prefix => location.pathname.startsWith(prefix)) || 
-                      (location.pathname === '/dashboard' || location.pathname === '/dashboard/');
+
+    const canAccessFinanceHub = roles.some(r => ['finance', 'hr', 'sales', 'marketing', 'growth'].includes(r));
+    const isFinanceHubExact = location.pathname === '/dashboard/finance' || location.pathname === '/dashboard/finance/';
+    const isAllowed =
+      (isFinanceHubExact && canAccessFinanceHub) ||
+      allowedPrefixes.some(prefix => location.pathname.startsWith(prefix)) ||
+      (location.pathname === '/dashboard' || location.pathname === '/dashboard/');
                       
     if (!isAllowed) {
       const landing = getLandingPath(user);
@@ -168,7 +168,7 @@ export default function Dashboard() {
 
   const sections = useMemo(() => {
     if (checking || !user) return []
-    const roles = (user.role || '').split(',').map(r => r.trim().toLowerCase());
+    const roles = parseRoles(user.role);
     
     const map = {
       dashboard: { href: "/dashboard", label: "Dashboard", icon: <Home className="w-5 h-5" /> },
@@ -183,6 +183,7 @@ export default function Dashboard() {
       operationsTeam: { href: "/dashboard/operations-team", label: "Operations Team", icon: <LifeBuoy className="w-5 h-5" /> },
       techTeam: { href: "/dashboard/tech-team", label: "Tech Portal", icon: <Laptop className="w-5 h-5" /> },
       hrTeam: { href: "/dashboard/hr-team", label: "HR Portal", icon: <Users className="w-5 h-5" /> },
+      myProfile: { href: "/dashboard/my-profile", label: "My Profile & Payslips", icon: <Users className="w-5 h-5" /> },
       finance: { href: "/dashboard/finance", label: "Finance Hub", icon: <CreditCard className="w-5 h-5" /> },
       activity: { href: "/dashboard/activity", label: "Activity Overview", icon: <Activity className="w-5 h-5" /> },
       tickets: { href: "/dashboard/tickets", label: "My Assigned Tickets", icon: <LifeBuoy className="w-5 h-5" /> },
@@ -190,7 +191,7 @@ export default function Dashboard() {
       leave: { href: "/dashboard/leave", label: "Leave Requests", icon: <ClipboardList className="w-5 h-5" /> }
     };
 
-    if (roles.includes('admin')) {
+    if (isAdminUser(user)) {
       return [
         map.dashboard,
         map.activity,
@@ -233,14 +234,16 @@ export default function Dashboard() {
       result.push(map.growthTeam);
       if (!roles.includes('marketing')) {
         result.push(map.marketingDashboard);
+        result.push(map.marketingTeam);
       }
     }
     
     if (roles.includes('hr')) {
       result.push(map.hrTeam);
     }
+    result.push(map.myProfile);
     
-    if (roles.includes('finance') || roles.includes('sales') || roles.includes('marketing') || roles.includes('growth')) {
+    if (roles.includes('finance') || roles.includes('hr') || roles.includes('sales') || roles.includes('marketing') || roles.includes('growth')) {
       result.push(map.finance);
     }
     
