@@ -1,3 +1,5 @@
+import { isAdminUser } from '@/hooks/useCurrentUser';
+
 const getApiBase = () => {
   const browserHost = typeof window !== 'undefined' ? window.location.hostname : '';
   if (['localhost', '127.0.0.1', '::1'].includes(browserHost.toLowerCase())) {
@@ -24,21 +26,14 @@ const getAuthHeaders = () => {
     if (rawUser) {
       const localUser = JSON.parse(rawUser);
       if (localUser && localUser.role) {
-        headers['X-Panel-Type'] = localUser.role.toLowerCase().includes('admin') ? 'admin' : 'team';
+        headers['X-Panel-Type'] = isAdminUser(localUser) ? 'admin' : 'team';
       }
     }
   } catch (_) {}
 
   if (!headers['X-Panel-Type']) {
-    headers['X-Panel-Type'] = 'admin';
+    headers['X-Panel-Type'] = 'team';
   }
-
-  try {
-    const token = localStorage.getItem('token') || localStorage.getItem('authToken');
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-  } catch (_) {}
 
   return headers;
 };

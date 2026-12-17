@@ -4,6 +4,7 @@ import { getPeople, getPipeline, markDealDone, moveDealStage, deleteDeal, getDel
 import { getTasks } from '../../api/task'
 import { getAllSalespeople, offboardSalesperson, downloadSalespersonReportCSV, permanentDeleteUser } from '../../api/user'
 import Modal from '../../components/Modal'
+import { isAdminUser } from '../../hooks/useCurrentUser'
 
 const STAGES = ['New', 'In Progress', 'Proposal', 'Deal Completed', 'Lost Opportunity']
 
@@ -34,7 +35,7 @@ export default function Pipeline() {
   const user = useMemo(() => {
     try { return JSON.parse(localStorage.getItem('user') || '{}') } catch { return {} }
   }, [])
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = isAdminUser(user)
 
   // Notes visibility state - object mapping salesperson ID to visibility
   const [notesOpen, setNotesOpen] = useState({})

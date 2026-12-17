@@ -4,6 +4,7 @@ import { getDeals } from '../../api/deal'
 import Modal from '../../components/Modal'
 import { useToast } from '../../components/ToastProvider'
 import { api, getMe } from '../../api/auth'
+import { hasAnyRole } from '../../hooks/useCurrentUser'
 import { resolveAccount } from '../../api/account'
 import LeadScoring from './LeadScoring'
 import * as XLSX from 'xlsx'
@@ -1610,7 +1611,7 @@ export default function CampaignList({ autoOpenKey = 0 }) {
             >
               <option value="">Select teammate…</option>
               {users
-                .filter(u => (u.role || '').toLowerCase().includes('sales'))
+                .filter(u => hasAnyRole(u, ['sales']))
                 .map(user => (
                   <option key={user.id} value={user.id}>{user.name || user.email || `User #${user.id}`}</option>
                 ))}

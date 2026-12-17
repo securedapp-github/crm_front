@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { getLeads, updateLead, deleteLead, assignLead, convertLead, createLead, addLeadActivity, getLeadActivities, importLeads } from '../../api/lead'
 import { getDeals } from '../../api/deal'
 import { getMe, api } from '../../api/auth'
+import { hasAnyRole, isAdminUser } from '../../hooks/useCurrentUser'
 import { createTask } from '../../api/task'
 import { useToast } from '../../components/ToastProvider'
 import Modal from '../../components/Modal'
@@ -113,7 +114,7 @@ export default function LeadList({ initialFilter = 'all' }) {
       return null
     }
   }, [])
-  const isAdmin = Boolean(localUser?.role && localUser.role.toLowerCase().includes('admin'))
+  const isAdmin = isAdminUser(localUser)
 
   // Global keyboard shortcut for search focus (Cmd/Ctrl + K or '/')
   useEffect(() => {
@@ -210,7 +211,7 @@ export default function LeadList({ initialFilter = 'all' }) {
     fetchData()
   }, [])
 
-  const eligibleSalesUsers = useMemo(() => (users || []).filter(u => (u.role || '').toLowerCase().includes('sales')), [users])
+  const eligibleSalesUsers = useMemo(() => (users || []).filter(u => hasAnyRole(u, ['sales'])), [users])
 
   // Helper to detect if a lead originated from the website / web inquiries
   const isWebsiteLead = (l) => {
@@ -1359,16 +1360,18 @@ export default function LeadList({ initialFilter = 'all' }) {
 
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <button
-                            className="text-xs px-2.5 py-1 rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50/60 hover:bg-indigo-100 font-semibold transition-colors"
-                            onClick={() => {
-                              setAssigningLead(l)
-                              setAssignTarget(l.assignedTo ? String(l.assignedTo) : '')
-                              setAssignOpen(true)
-                            }}
-                          >
-                            Assign
-                          </button>
+                          {isAdmin && (
+                            <button
+                              className="text-xs px-2.5 py-1 rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50/60 hover:bg-indigo-100 font-semibold transition-colors"
+                              onClick={() => {
+                                setAssigningLead(l)
+                                setAssignTarget(l.assignedTo ? String(l.assignedTo) : '')
+                                setAssignOpen(true)
+                              }}
+                            >
+                              Assign
+                            </button>
+                          )}
                           <button className="text-xs px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium" onClick={() => { setEditingId(l.id); setEditForm({ name: l.name || '', company: l.company || '', accountDomain: l.accountDomain || '', phone: l.phone || '', email: l.email || '', description: '' }); setEditOpen(true) }}>Edit</button>
                           <button className="text-xs px-2 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium" onClick={() => setConfirmDeleteId(l.id)}>Delete</button>
                         </div>

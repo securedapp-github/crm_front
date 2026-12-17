@@ -4,6 +4,7 @@ import { getPost, updatePost, deletePost, approvePost } from '../../api/marketin
 import CommentThread from '../../components/marketing/CommentThread';
 import { useToast } from '../../components/ToastProvider';
 import { api } from '../../api/auth';
+import { isAdminUser } from '../../hooks/useCurrentUser';
 
 export default function ActivityQuickModal({ isOpen, onClose, postId, onUpdate }) {
     const [post, setPost] = useState(null);
@@ -118,7 +119,7 @@ export default function ActivityQuickModal({ isOpen, onClose, postId, onUpdate }
             )}
             actions={
                 <div className="flex gap-2 w-full justify-between items-center">
-                    {!isEditing && !isReassigning && currentUser?.role === 'admin' && <button onClick={handleDelete} className="text-red-600 text-sm hover:underline">Delete</button>}
+                    {!isEditing && !isReassigning && isAdminUser(currentUser) && <button onClick={handleDelete} className="text-red-600 text-sm hover:underline">Delete</button>}
                     <div className="flex gap-2 ml-auto">
                         <button onClick={() => { setIsEditing(false); setIsReassigning(false); onClose(); }} className="px-3 py-2 border rounded text-sm">Close</button>
 
@@ -132,13 +133,13 @@ export default function ActivityQuickModal({ isOpen, onClose, postId, onUpdate }
                             </button>
                         ) : (
                             <>
-                                {(post.status === 'posted' || post.status === 'scheduled') && currentUser?.role === 'admin' && (
+                                {(post.status === 'posted' || post.status === 'scheduled') && isAdminUser(currentUser) && (
                                     <button onClick={handleApprove} className="px-3 py-2 bg-green-600 text-white rounded text-sm hover:bg-green-700">
                                         Approve
                                     </button>
                                 )}
 
-                                {currentUser?.role === 'admin' && (
+                                {isAdminUser(currentUser) && (
                                     <button
                                         onClick={() => {
                                             setEditForm({ assignedTo: post.assignee?.id || '' });
@@ -149,7 +150,7 @@ export default function ActivityQuickModal({ isOpen, onClose, postId, onUpdate }
                                         Reassign
                                     </button>
                                 )}
-                                {currentUser?.role !== 'admin' && !['approved'].includes(post.status) && (
+                                {!isAdminUser(currentUser) && !['approved'].includes(post.status) && (
                                     <button
                                         onClick={() => {
                                             if (editForm.status) {
@@ -263,7 +264,7 @@ export default function ActivityQuickModal({ isOpen, onClose, postId, onUpdate }
                                     <option value="for_review">For Review</option>
                                     <option value="scheduled">Scheduled</option>
                                     {/* Only Admin can set to Approved directly */}
-                                    {currentUser?.role === 'admin' && <option value="approved">Approved</option>}
+                                    {isAdminUser(currentUser) && <option value="approved">Approved</option>}
                                     <option value="posted">Posted</option>
                                 </select>
                             </div>

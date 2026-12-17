@@ -190,7 +190,7 @@ const renderStatusBadge = (s) => {
 
 export default function NormalUserTickets() {
   const { show } = useToast()
-  const { user: currentUser } = useCurrentUser()
+  const { user: currentUser, isDeptMember } = useCurrentUser()
   const searchInputRef = useRef(null)
 
   const [tickets, setTickets] = useState([])
@@ -226,10 +226,12 @@ export default function NormalUserTickets() {
   const fetchTicketsData = async (silent = false, signal) => {
     if (!silent) setLoading(true)
     try {
-      const res = await getTickets({ scope: 'my' }, { signal })
+      const res = await getTickets({ scope: isDeptMember ? 'all' : 'my' }, { signal })
       if (res.data?.success) {
         let list = res.data.data || []
-        list = list.filter((t) => Number(t.assignedToId) === Number(currentUser.id))
+        if (!isDeptMember) {
+          list = list.filter((t) => Number(t.assignedToId) === Number(currentUser.id))
+        }
         list = list.slice().sort((a, b) => {
           const ta = new Date(a.updatedAt || a.createdAt).getTime()
           const tb = new Date(b.updatedAt || b.createdAt).getTime()

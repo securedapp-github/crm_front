@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom"
+import { useCurrentUser } from "@/hooks/useCurrentUser"
 
 const FINANCE_CARDS = [
   {
@@ -6,6 +7,7 @@ const FINANCE_CARDS = [
     icon: '🧾',
     label: 'Invoice Generator',
     description: 'Create, manage, and track invoices for your clients.',
+    roles: ['admin', 'finance', 'sales', 'marketing', 'growth'],
     disabled: false,
   },
   {
@@ -13,11 +15,15 @@ const FINANCE_CARDS = [
     icon: '💳',
     label: 'Payslip Generator',
     description: 'Generate, manage, and download monthly salary payslips.',
+    roles: ['admin', 'finance', 'hr'],
     disabled: false,
   },
 ]
 
 export default function FinanceHub() {
+  const { hasRole } = useCurrentUser()
+  const visibleCards = FINANCE_CARDS.filter(card => !card.roles || hasRole(card.roles))
+
   return (
     <div>
       <div className="rounded-xl border border-slate-200 bg-white p-6 mb-8">
@@ -28,7 +34,7 @@ export default function FinanceHub() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-        {FINANCE_CARDS.map((card) =>
+        {visibleCards.map((card) =>
           card.disabled ? (
             <div
               key={card.label}

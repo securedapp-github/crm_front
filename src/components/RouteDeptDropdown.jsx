@@ -6,7 +6,9 @@ const DEPARTMENTS = [
   { key: 'marketing', label: 'Marketing' },
   { key: 'growth', label: 'Growth' },
   { key: 'sales', label: 'Sales' },
-  { key: 'hr', label: 'HR' }
+  { key: 'hr', label: 'HR' },
+  { key: 'finance', label: 'Finance' },
+  { key: 'operations', label: 'Operations' }
 ]
 
 export default function RouteDeptDropdown({ ticket, onRoute, submitting }) {

@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { isAdminUser } from '../hooks/useCurrentUser'
 
 const LIVE_API_URL = 'https://crm.securedapp.io/api'
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1'])
@@ -37,10 +38,12 @@ export const api = axios.create({
 
 // Request interceptor to attach X-Panel-Type header for session isolation
 api.interceptors.request.use((config) => {
-  const localUser = JSON.parse(localStorage.getItem('user') || 'null');
-  if (localUser && localUser.role) {
-    config.headers['X-Panel-Type'] = localUser.role.toLowerCase().includes('admin') ? 'admin' : 'team';
-  }
+  try {
+    const localUser = JSON.parse(localStorage.getItem('user') || 'null');
+    if (localUser && localUser.role) {
+      config.headers['X-Panel-Type'] = isAdminUser(localUser) ? 'admin' : 'team';
+    }
+  } catch (_) {}
   return config;
 }, (error) => Promise.reject(error));
 

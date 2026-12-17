@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { permanentLogout, changePassword } from '../api/auth'
+import { ROLE_LABELS, parseRoles } from '../hooks/useCurrentUser'
 import { useToast } from '../components/ToastProvider'
 import Modal from '../components/Modal'
 import { 
@@ -137,19 +138,8 @@ export default function Settings() {
                                 <div className="mt-5">
                                     <label className="block text-xs font-bold text-slate-600 mb-2">Account Role &amp; Permissions</label>
                                     <div className="flex flex-wrap gap-2">
-                                        {(user?.role || 'user').split(',').map(r => {
-                                            const roleName = r.trim().toLowerCase();
-                                            const label = {
-                                                admin: 'Administrator',
-                                                sales: 'Sales Representative',
-                                                marketing: 'Marketing Manager',
-                                                growth: 'Growth Teammate',
-                                                hr: 'HR Manager',
-                                                finance: 'Finance Officer',
-                                                operations: 'Operations Teammate',
-                                                tech: 'Tech Teammate',
-                                                user: 'Employee'
-                                            }[roleName] || roleName;
+                                        {(parseRoles(user?.role).length ? parseRoles(user?.role) : ['user']).map(roleName => {
+                                            const label = ROLE_LABELS[roleName] || roleName;
                                             const style = roleName === 'admin' 
                                                 ? 'bg-indigo-50 border-indigo-200 text-indigo-700' 
                                                 : 'bg-emerald-50 border-emerald-200 text-emerald-700';
