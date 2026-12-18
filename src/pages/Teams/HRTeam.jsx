@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getMe } from '../../api/auth'
 import { createLeaveRequest, getMyLeaves, getAllLeaves, approveLeave, rejectLeave, assignLeave } from '../../api/leave'
-import { getEmployees, getEmployeeById, createEmployee, updateEmployee, toggleEmployeeStatus } from '../../api/employee'
+import { getEmployees, getEmployeeById, createEmployee, updateEmployee, toggleEmployeeStatus, deleteEmployee } from '../../api/employee'
 import { parseRoles, hasAnyRole, isAdminUser } from '../../hooks/useCurrentUser'
-import { Search, Plus, Edit2, User as UserIcon, Calendar, CreditCard, X, Eye, Phone, MapPin, Briefcase, Heart, Shield, DollarSign, Key, FileText, Home, Globe, Download, FileSpreadsheet, ArrowUpRight } from 'lucide-react'
+import { Search, Plus, Edit2, Trash2, User as UserIcon, Calendar, CreditCard, X, Eye, Phone, MapPin, Briefcase, Heart, Shield, DollarSign, Key, FileText, Home, Globe, Download, FileSpreadsheet, ArrowUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import PayslipGenerator from '../Finance/PayslipGenerator'
 import EmployeeProfileView from '../../components/EmployeeProfileView'
@@ -112,7 +112,7 @@ export default function HRTeam() {
       </div>
 
       {/* Content Rendering */}
-      {mainTab === 'employees' && hasManagerAccess && <EmployeeDirectory />}
+      {mainTab === 'employees' && hasManagerAccess && <EmployeeDirectory currentUserId={user.id} />}
       {mainTab === 'payroll' && hasManagerAccess && <PayslipGenerator />}
       
       {mainTab === 'leaves' && (
@@ -169,7 +169,7 @@ export default function HRTeam() {
    Employee Manager Sub-Module Components
    ========================================================================== */
 
-function EmployeeDirectory() {
+function EmployeeDirectory({ currentUserId }) {
   const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -180,6 +180,7 @@ function EmployeeDirectory() {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingEmp, setEditingEmp] = useState(null)
   const [toggleStatusModal, setToggleStatusModal] = useState({ isOpen: false, employee: null })
+  const [deleteModal, setDeleteModal] = useState({ isOpen: false, employee: null, loading: false })
 
   const fetchEmployees = async () => {
     setLoading(true)
@@ -215,6 +216,21 @@ function EmployeeDirectory() {
       fetchEmployees()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to toggle status')
+    }
+  }
+
+  const confirmDeleteEmployee = async () => {
+    const emp = deleteModal.employee
+    if (!emp) return
+    setDeleteModal(prev => ({ ...prev, loading: true }))
+    try {
+      await deleteEmployee(emp.id)
+      toast.success(`Employee ${emp.name} deleted`)
+      setDeleteModal({ isOpen: false, employee: null, loading: false })
+      fetchEmployees()
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.response?.data?.error || 'Failed to delete employee')
+      setDeleteModal(prev => ({ ...prev, loading: false }))
     }
   }
 
@@ -335,6 +351,21 @@ function EmployeeDirectory() {
                       >
                         {emp.isActive ? 'Deactivate' : 'Activate'}
                       </button>
+                      {(() => {
+                        const isSelf = Number(emp.id) === Number(currentUserId)
+                        const isTargetAdmin = isAdminUser(emp)
+                        const disabled = isSelf || isTargetAdmin
+                        return (
+                          <button
+                            onClick={() => setDeleteModal({ isOpen: true, employee: emp, loading: false })}
+                            disabled={disabled}
+                            className="p-1.5 hover:bg-red-50 rounded-lg text-slate-400 hover:text-red-600 transition inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                            title={isSelf ? 'Cannot delete your own account' : isTargetAdmin ? 'Admin accounts cannot be deleted' : 'Delete employee'}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )
+                      })()}
                     </td>
                   </tr>
                 ))}
@@ -383,6 +414,34 @@ function EmployeeDirectory() {
         </div>
       )}
 
+      {/* Delete Confirmation Modal */}
+      {deleteModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md border p-6">
+            <h3 className="text-lg font-bold text-slate-800">Delete Employee</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Are you sure you want to permanently delete <strong>{deleteModal.employee?.name}</strong> ({deleteModal.employee?.email})? This action cannot be undone.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setDeleteModal({ isOpen: false, employee: null, loading: false })}
+                disabled={deleteModal.loading}
+                className="px-4 py-2 border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDeleteEmployee}
+                disabled={deleteModal.loading}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium transition disabled:opacity-50"
+              >
+                {deleteModal.loading ? 'Deleting...' : 'Delete Employee'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Details Side-Drawer / Modal */}
       {selectedEmpId && (
         <EmployeeDetailModal 
@@ -403,7 +462,7 @@ function EmployeeFormModal({ employee, onClose, onSave }) {
   const [formTab, setFormTab] = useState('core')
 
   const [form, setForm] = useState({
-    name: '', email: '', password: '', role: 'user',
+    name: '', email: '', role: 'user',
     employeeId: '', department: '', designation: '', joinDate: '',
     basicPay: '0', bankName: '', accountNumber: '', ifscCode: '', panNumber: '',
     uan: '', pfNumber: '',
@@ -420,7 +479,7 @@ function EmployeeFormModal({ employee, onClose, onSave }) {
     joinDate: 'employment', employmentType: 'employment', employmentStatus: 'employment', lastWorkingDay: 'employment', basicPay: 'employment', variablePay: 'employment', appraisalCycle: 'employment', reasonForLeaving: 'employment',
     dateOfBirth: 'personal', personalEmail: 'personal', personalAddress: 'personal', emergencyContactName: 'personal', emergencyContactRelationship: 'personal', emergencyContactPhone: 'personal',
     bankName: 'financial', accountNumber: 'financial', ifscCode: 'financial', panNumber: 'financial', uan: 'financial', pfNumber: 'financial', aadhaarNumber: 'financial', passportNumber: 'financial',
-    password: 'system', role: 'system', consentLogId: 'system'
+    role: 'system', consentLogId: 'system'
   }
 
   const updateField = (fieldName, value) => {
@@ -438,7 +497,6 @@ function EmployeeFormModal({ employee, onClose, onSave }) {
             setForm({
               name: fullEmp.name || '',
               email: fullEmp.email || '',
-              password: '',
               role: fullEmp.role || 'user',
               employeeId: fullEmp.employeeId || '',
               department: fullEmp.department || '',
@@ -486,13 +544,7 @@ function EmployeeFormModal({ employee, onClose, onSave }) {
     setError(null)
     try {
       const payload = { ...form }
-      if (!isEdit && !payload.password) {
-        throw new Error('Default password is required on creation')
-      }
-      // If edit and password is empty, don't send it to backend to avoid changing it
-      if (isEdit && !payload.password) {
-        delete payload.password
-      }
+      delete payload.password
 
       // Strip read-only / non-editable fields that shouldn't be sent
       delete payload.payslips
@@ -737,11 +789,8 @@ function EmployeeFormModal({ employee, onClose, onSave }) {
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground mb-4">System access, authentication, and metadata.</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-medium leading-none mb-1.5">
-                  {isEdit ? 'New Password (leave empty to keep current)' : 'Default Password'}
-                </label>
-                <input required={!isEdit} type="text" value={form.password} onChange={e => updateField('password', e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" placeholder={isEdit ? 'Leave blank to keep current' : 'Employee password'} />
+              <div className="md:col-span-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-800">
+                <strong>Google SSO Enabled:</strong> Employees sign in with Google using their work email address above. No password is required.
               </div>
               <div className="md:col-span-2">
                 <label className="block text-sm font-medium leading-none mb-3">Portal Roles (Select all that apply)</label>

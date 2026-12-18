@@ -1,45 +1,38 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { permanentLogout, changePassword } from '../api/auth'
+import { permanentLogout } from '../api/auth'
 import { ROLE_LABELS, parseRoles } from '../hooks/useCurrentUser'
 import { useToast } from '../components/ToastProvider'
 import Modal from '../components/Modal'
-import { 
-  Eye, 
-  EyeOff, 
-  Shield, 
-  User as UserIcon, 
-  AlertTriangle, 
-  Key
+import {
+  Shield,
+  ShieldCheck,
+  User as UserIcon,
+  AlertTriangle,
+  ExternalLink
 } from 'lucide-react'
 
 export default function Settings() {
     const navigate = useNavigate()
     const location = useLocation()
     const { show } = useToast()
-    
+
     // Parse query params to set initial tab
     const queryParams = new URLSearchParams(location.search)
     const initialTab = queryParams.get('tab') || 'account'
-    
+
     const [activeTab, setActiveTab] = useState(initialTab === 'api' ? 'account' : initialTab)
     const [showFirstConfirm, setShowFirstConfirm] = useState(false)
     const [showSecondConfirm, setShowSecondConfirm] = useState(false)
     const [loading, setLoading] = useState(false)
-    
+
     const [user, setUser] = useState(null)
-    
-    // Change Password State
-    const [cpForm, setCpForm] = useState({ current_password: '', new_password: '', confirm_password: '' })
-    const [showCurrent, setShowCurrent] = useState(false)
-    const [showNew, setShowNew] = useState(false)
-    const [cpLoading, setCpLoading] = useState(false)
-    
+
     useEffect(() => {
         const userData = JSON.parse(localStorage.getItem('user') || '{}')
         setUser(userData)
     }, [])
-    
+
     const handlePermanentLogout = async () => {
         setLoading(true)
         try {
@@ -55,70 +48,37 @@ export default function Settings() {
             setLoading(false)
         }
     }
-    
-    const handleChangePassword = async (e) => {
-        e.preventDefault()
-        if (cpForm.new_password !== cpForm.confirm_password) {
-            return show('New passwords do not match', 'error')
-        }
-        if (cpForm.new_password.length < 6) {
-            return show('Password must be at least 6 characters', 'error')
-        }
-        
-        setCpLoading(true)
-        try {
-            await changePassword({ current_password: cpForm.current_password, new_password: cpForm.new_password })
-            show('Password changed successfully', 'success')
-            setCpForm({ current_password: '', new_password: '', confirm_password: '' })
-        } catch (error) {
-            console.error(error)
-            show(error.response?.data?.error || 'Failed to change password', 'error')
-        } finally {
-            setCpLoading(false)
-        }
-    }
-    
-    const getPasswordStrength = (pass) => {
-        if (!pass) return 0
-        let score = 0
-        if (pass.length >= 8) score += 25
-        if (pass.match(/[A-Z]/)) score += 25
-        if (pass.match(/[0-9]/)) score += 25
-        if (pass.match(/[^A-Za-z0-9]/)) score += 25
-        return score
-    }
-    const strength = getPasswordStrength(cpForm.new_password)
-    
+
     return (
         <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6">
             <div>
                 <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Settings</h1>
-                <p className="text-slate-500 text-xs sm:text-sm mt-1">Manage your account profile, password, and security preferences.</p>
+                <p className="text-slate-500 text-xs sm:text-sm mt-1">Manage your account profile, Google SSO status, and security preferences.</p>
             </div>
-            
+
             <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
                 {/* Navigation Tabs */}
                 <div className="flex border-b border-slate-200 overflow-x-auto">
-                    <button 
-                      onClick={() => setActiveTab('account')} 
+                    <button
+                      onClick={() => setActiveTab('account')}
                       className={`flex items-center gap-2 px-6 py-4 text-xs font-bold transition-colors whitespace-nowrap ${activeTab === 'account' ? 'border-b-2 border-indigo-600 text-indigo-700 bg-indigo-50/40' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'}`}
                     >
                         <UserIcon className="w-4 h-4" /> Account Profile
                     </button>
-                    <button 
-                      onClick={() => setActiveTab('security')} 
+                    <button
+                      onClick={() => setActiveTab('security')}
                       className={`flex items-center gap-2 px-6 py-4 text-xs font-bold transition-colors whitespace-nowrap ${activeTab === 'security' ? 'border-b-2 border-indigo-600 text-indigo-700 bg-indigo-50/40' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'}`}
                     >
                         <Shield className="w-4 h-4" /> Security
                     </button>
-                    <button 
-                      onClick={() => setActiveTab('danger')} 
+                    <button
+                      onClick={() => setActiveTab('danger')}
                       className={`flex items-center gap-2 px-6 py-4 text-xs font-bold transition-colors whitespace-nowrap ${activeTab === 'danger' ? 'border-b-2 border-rose-600 text-rose-700 bg-rose-50/40' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'}`}
                     >
                         <AlertTriangle className="w-4 h-4" /> Danger Zone
                     </button>
                 </div>
-                
+
                 <div className="p-5 sm:p-8">
                     {/* Account Tab */}
                     {activeTab === 'account' && (
@@ -140,8 +100,8 @@ export default function Settings() {
                                     <div className="flex flex-wrap gap-2">
                                         {(parseRoles(user?.role).length ? parseRoles(user?.role) : ['user']).map(roleName => {
                                             const label = ROLE_LABELS[roleName] || roleName;
-                                            const style = roleName === 'admin' 
-                                                ? 'bg-indigo-50 border-indigo-200 text-indigo-700' 
+                                            const style = roleName === 'admin'
+                                                ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
                                                 : 'bg-emerald-50 border-emerald-200 text-emerald-700';
                                             return (
                                                 <span key={roleName} className={`inline-flex items-center px-3 py-1 rounded-full border text-xs font-bold tracking-wide uppercase ${style}`}>
@@ -154,72 +114,44 @@ export default function Settings() {
                             </div>
                         </div>
                     )}
-                    
+
                     {/* Security Tab */}
                     {activeTab === 'security' && (
-                        <div className="max-w-md animate-fade-in">
-                            <h2 className="text-base font-bold text-slate-900 mb-1">Change Account Password</h2>
-                            <p className="text-xs text-slate-500 mb-5">Ensure your account is protected with a strong, randomized password.</p>
-                            
-                            <form onSubmit={handleChangePassword} className="space-y-4">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Current Password</label>
-                                    <div className="relative">
-                                        <input 
-                                            type={showCurrent ? 'text' : 'password'} 
-                                            value={cpForm.current_password} 
-                                            onChange={(e) => setCpForm({...cpForm, current_password: e.target.value})} 
-                                            required 
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all" 
-                                        />
-                                        <button type="button" onClick={() => setShowCurrent(!showCurrent)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                                            {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                        </button>
-                                    </div>
+                        <div className="max-w-xl animate-fade-in space-y-5">
+                            <div>
+                                <h2 className="text-base font-bold text-slate-900 mb-1">Google Workspace Single Sign-On</h2>
+                                <p className="text-xs text-slate-500">Authentication is secured exclusively through verified Google Sign-In.</p>
+                            </div>
+
+                            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 flex items-start gap-3.5">
+                                <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+                                    <ShieldCheck className="w-5 h-5" />
                                 </div>
-                                
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">New Password</label>
-                                    <div className="relative">
-                                        <input 
-                                            type={showNew ? 'text' : 'password'} 
-                                            value={cpForm.new_password} 
-                                            onChange={(e) => setCpForm({...cpForm, new_password: e.target.value})} 
-                                            required 
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all" 
-                                        />
-                                        <button type="button" onClick={() => setShowNew(!showNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                                            {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                        </button>
-                                    </div>
-                                    {cpForm.new_password && (
-                                        <div className="mt-2 flex gap-1">
-                                            <div className={`h-1.5 flex-1 rounded-full ${strength >= 25 ? 'bg-rose-500' : 'bg-slate-100'}`}></div>
-                                            <div className={`h-1.5 flex-1 rounded-full ${strength >= 50 ? 'bg-amber-500' : 'bg-slate-100'}`}></div>
-                                            <div className={`h-1.5 flex-1 rounded-full ${strength >= 75 ? 'bg-emerald-500' : 'bg-slate-100'}`}></div>
-                                            <div className={`h-1.5 flex-1 rounded-full ${strength >= 100 ? 'bg-emerald-600' : 'bg-slate-100'}`}></div>
-                                        </div>
-                                    )}
+                                <div className="space-y-2 text-xs text-slate-600 leading-relaxed">
+                                    <div className="font-bold text-slate-900">Google SSO Active</div>
+                                    <p>
+                                        CRM passwords have been disabled across the platform. Your session is verified using your Google account
+                                        {user?.email ? (
+                                            <> (<strong className="text-slate-800">{user.email}</strong>)</>
+                                        ) : null}.
+                                    </p>
+                                    <p>
+                                        To manage 2-step verification, recovery options, or passkeys, update your security settings directly in your Google Account.
+                                    </p>
+                                    <a
+                                        href="https://myaccount.google.com/security"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 font-bold text-emerald-700 hover:text-emerald-800 hover:underline pt-1"
+                                    >
+                                        <span>Manage Google Account Security</span>
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                    </a>
                                 </div>
-                                
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-600 mb-1">Confirm New Password</label>
-                                    <input 
-                                        type="password" 
-                                        value={cpForm.confirm_password} 
-                                        onChange={(e) => setCpForm({...cpForm, confirm_password: e.target.value})} 
-                                        required 
-                                        className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all" 
-                                    />
-                                </div>
-                                
-                                <button type="submit" disabled={cpLoading || !cpForm.current_password || !cpForm.new_password} className="flex items-center justify-center gap-2 w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 px-6 rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed">
-                                    <Key className="w-4 h-4" /> {cpLoading ? 'Updating...' : 'Update Password'}
-                                </button>
-                            </form>
+                            </div>
                         </div>
                     )}
-                    
+
                     {/* Danger Zone Tab */}
                     {activeTab === 'danger' && (
                         <div className="animate-fade-in">
