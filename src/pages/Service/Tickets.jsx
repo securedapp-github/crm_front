@@ -1,5 +1,18 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
-import { getTickets, getTicketById, createTicket, updateTicket, addTicketComment, deleteTicket, routeTicket as apiRouteTicket, rerouteTicket as apiRerouteTicket, markTicketDone as apiMarkDone, sendResolutionReply as apiSendReply } from '../../api/ticket'
+import {
+  getTickets,
+  getTicketById,
+  createTicket,
+  updateTicket,
+  addTicketComment,
+  deleteTicket,
+  routeTicket as apiRouteTicket,
+  rerouteTicket as apiRerouteTicket,
+  markTicketDone as apiMarkDone,
+  sendResolutionReply as apiSendReply,
+  validateTicketAttachment,
+  validateAndSelectTicketAttachment
+} from '../../api/ticket'
 import { getStaffUsers } from '../../api/user'
 import Modal from '../../components/Modal'
 import RouteDrawer from '../../components/RouteDrawer'
@@ -9,7 +22,7 @@ import TeamQueuesSidebar from '../../components/TeamQueuesSidebar'
 import { useToast } from '../../components/ToastProvider'
 import { liquidGlass } from '../../utils/liquid-glass'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
-import NormalUserTickets from './NormalUserTickets'
+import NormalUserTickets, { TicketAttachmentCard } from './NormalUserTickets'
 import {
   LifeBuoy,
   Plus,
@@ -43,7 +56,6 @@ import {
   SlidersHorizontal,
   Layers,
   Activity,
-  ArrowUpRight,
   CornerUpRight,
   Mail,
   Eye
@@ -62,17 +74,7 @@ const CANNED_RESPONSES = [
   '📌 Marked as Feature Request and queued for our product roadmap.'
 ]
 
-const getAttachmentUrl = (path) => {
-  if (!path) return ''
-  if (path.startsWith('http')) return path
-  const apiBase = import.meta.env.VITE_API_URL || 'https://crm.securedapp.io/api'
-  const rootDomain = apiBase.replace(/\/api\/?$/, '')
-  return `${rootDomain}${path}`
-}
-
-const isImageFile = (filename = '') => {
-  return /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(filename)
-}
+// Attachment URL validation and image detection helpers live in ../../api/ticket
 
 const getInitials = (name = '') => {
   if (!name) return 'U'
@@ -274,6 +276,8 @@ function GlassCard({ children, onClick, className = '' }) {
 export default function Tickets() {
   const { show } = useToast()
   const searchInputRef = useRef(null)
+  const createFileInputRef = useRef(null)
+  const replyFileInputRef = useRef(null)
 
   const { user: currentUser, isStaff, isOps, isDeptMember } = useCurrentUser()
 
@@ -690,11 +694,23 @@ export default function Tickets() {
   const handleResetFilters = () => { setSearch(''); setSelectedStatus('All'); setSelectedPriority('All'); setSelectedCategory('All'); setSelectedDateRange('All'); setCustomDate(''); setDeptFilter(null); }
   const hasActiveFilters = search || selectedStatus !== 'All' || selectedPriority !== 'All' || selectedCategory !== 'All' || selectedDateRange !== 'All' || deptFilter
 
+  const handleAttachmentSelect = (e, onValidFile, inputRef) =>
+    validateAndSelectTicketAttachment(e, onValidFile, inputRef, show)
+
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
     if (!createForm.title.trim() || !createForm.description.trim()) {
       show('Title and Description required', 'error')
       return
+    }
+    if (createForm.attachment) {
+      const validation = validateTicketAttachment(createForm.attachment)
+      if (!validation.valid) {
+        show(validation.error, 'error')
+        setCreateForm((f) => ({ ...f, attachment: null }))
+        if (createFileInputRef.current) createFileInputRef.current.value = ''
+        return
+      }
     }
     setCreateSubmitting(true)
     try {
@@ -708,15 +724,18 @@ export default function Tickets() {
       if (res.data?.success) {
         show('Ticket submitted!', 'success')
         setCreateForm({ title: '', category: 'Bug', priority: 'Medium', description: '', attachment: null })
+        if (createFileInputRef.current) createFileInputRef.current.value = ''
         setIsCreateOpen(false)
         fetchTicketsData()
       }
-    } catch (err) { show(err.response?.data?.message || 'Failed to submit', 'error') } finally { setCreateSubmitting(false) }
+    } catch (err) { show(err.response?.data?.message || err.response?.data?.error || 'Failed to submit', 'error') } finally { setCreateSubmitting(false) }
   }
 
   const openTicketDetail = async (ticketId) => {
     setDetailModalOpen(true)
     setLoadingDetail(true)
+    setReplyAttachment(null)
+    if (replyFileInputRef.current) replyFileInputRef.current.value = ''
     try {
       const res = await getTicketById(ticketId)
       if (res.data?.success) { setSelectedTicket(res.data.data); setReplyStatusUpdate(res.data.data.status) }
@@ -726,6 +745,15 @@ export default function Tickets() {
   const handleReplySubmit = async (e) => {
     e.preventDefault()
     if (!replyText.trim()) return
+    if (replyAttachment) {
+      const validation = validateTicketAttachment(replyAttachment)
+      if (!validation.valid) {
+        show(validation.error, 'error')
+        setReplyAttachment(null)
+        if (replyFileInputRef.current) replyFileInputRef.current.value = ''
+        return
+      }
+    }
     setReplySubmitting(true)
     try {
       const formData = new FormData()
@@ -733,8 +761,15 @@ export default function Tickets() {
       if (replyStatusUpdate && replyStatusUpdate !== selectedTicket.status) formData.append('status', replyStatusUpdate)
       if (replyAttachment) formData.append('attachment', replyAttachment)
       const res = await addTicketComment(selectedTicket.id, formData)
-      if (res.data?.success) { show('Reply posted', 'success'); setReplyText(''); setReplyAttachment(null); openTicketDetail(selectedTicket.id); fetchTicketsData() }
-    } catch (err) { show(err.response?.data?.message || 'Failed to post', 'error') } finally { setReplySubmitting(false) }
+      if (res.data?.success) {
+        show('Reply posted', 'success')
+        setReplyText('')
+        setReplyAttachment(null)
+        if (replyFileInputRef.current) replyFileInputRef.current.value = ''
+        openTicketDetail(selectedTicket.id)
+        fetchTicketsData()
+      }
+    } catch (err) { show(err.response?.data?.message || err.response?.data?.error || 'Failed to post', 'error') } finally { setReplySubmitting(false) }
   }
 
   const handleQuickUpdate = async (ticketId, fields) => {
@@ -1087,12 +1122,14 @@ export default function Tickets() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">File Attachment <span className="text-slate-400 font-medium">(optional — screenshots, logs, or documents)</span></label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">File Attachment <span className="text-slate-400 font-medium">(optional — .png or .jpg only (max 5MB))</span></label>
             <div className="flex items-center gap-3">
-              <input 
-                type="file" 
+              <input
+                ref={createFileInputRef}
+                type="file"
                 id="create-ticket-attachment"
-                onChange={(e) => setCreateForm((f) => ({ ...f, attachment: e.target.files[0] || null }))}
+                accept=".png,.jpg,image/png,image/jpeg"
+                onChange={(e) => handleAttachmentSelect(e, (file) => setCreateForm((f) => ({ ...f, attachment: file })), createFileInputRef)}
                 className="hidden"
               />
               <label 
@@ -1100,14 +1137,17 @@ export default function Tickets() {
                 className="inline-flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 cursor-pointer transition-colors"
               >
                 <Paperclip className="w-4 h-4 text-slate-500" />
-                {createForm.attachment ? 'Change File' : 'Attach File'}
+                {createForm.attachment ? 'Change Image' : 'Attach Image'}
               </label>
               {createForm.attachment && (
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
                   <span className="truncate max-w-[200px]">{createForm.attachment.name}</span>
                   <button 
                     type="button" 
-                    onClick={() => setCreateForm((f) => ({ ...f, attachment: null }))}
+                    onClick={() => {
+                      setCreateForm((f) => ({ ...f, attachment: null }))
+                      if (createFileInputRef.current) createFileInputRef.current.value = ''
+                    }}
                     className="text-slate-400 hover:text-rose-600 transition-colors"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1119,7 +1159,7 @@ export default function Tickets() {
         </form>
       </Modal>
 
-      <Modal open={detailModalOpen} onClose={() => setDetailModalOpen(false)} title={selectedTicket ? `Ticket [${selectedTicket.ticketNumber || `#TCK-${selectedTicket.id}`}]` : 'Detail'}>
+      <Modal open={detailModalOpen} onClose={() => { setDetailModalOpen(false); setReplyAttachment(null); if (replyFileInputRef.current) replyFileInputRef.current.value = '' }} title={selectedTicket ? `Ticket [${selectedTicket.ticketNumber || `#TCK-${selectedTicket.id}`}]` : 'Detail'}>
         {loadingDetail || !selectedTicket ? <div className="p-8 text-center">Loading...</div> : (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -1207,51 +1247,14 @@ export default function Tickets() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-slate-800 font-medium">
                   <div><strong>Name:</strong> {selectedTicket.externalUserName || '—'}</div>
-                  <div><strong>Email:</strong> <a href={`mailto:${selectedTicket.externalUserEmail}`} className="text-indigo-600 hover:underline">{selectedTicket.externalUserEmail || '—'}</a></div>
+                  <div><strong>Email:</strong> {selectedTicket.externalUserEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(selectedTicket.externalUserEmail.trim()) ? <a href={`mailto:${selectedTicket.externalUserEmail.trim()}`} className="text-indigo-600 hover:underline">{selectedTicket.externalUserEmail.trim()}</a> : (selectedTicket.externalUserEmail || '—')}</div>
                   <div><strong>Phone:</strong> {selectedTicket.externalUserPhone || '—'}</div>
                 </div>
               </div>
             )}
 
             {/* Attachment Section */}
-            {selectedTicket.attachmentUrl && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 text-xs space-y-2 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-slate-700 uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                    <Paperclip className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Uploaded Attachment</span>
-                  </span>
-                  <a 
-                    href={getAttachmentUrl(selectedTicket.attachmentUrl)} 
-                    target="_blank" 
-                    rel="noreferrer" 
-                    className="inline-flex items-center gap-1 text-indigo-600 font-bold hover:text-indigo-800 text-[11px]"
-                  >
-                    View / Download <ArrowUpRight className="w-3 h-3" />
-                  </a>
-                </div>
-                {isImageFile(selectedTicket.attachmentUrl) ? (
-                  <div className="mt-2 rounded-xl overflow-hidden border border-slate-200 max-h-56 bg-slate-50 flex items-center justify-center">
-                    <img 
-                      src={getAttachmentUrl(selectedTicket.attachmentUrl)} 
-                      alt="Ticket Attachment" 
-                      className="max-h-56 w-auto object-contain"
-                    />
-                  </div>
-                ) : (
-                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between font-mono text-[11px] text-slate-700">
-                    <span className="truncate max-w-[280px]">{selectedTicket.attachmentUrl.split('/').pop()}</span>
-                    <a 
-                      href={getAttachmentUrl(selectedTicket.attachmentUrl)} 
-                      download 
-                      className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg transition-colors cursor-pointer"
-                    >
-                      Download
-                    </a>
-                  </div>
-                )}
-              </div>
-            )}
+            <TicketAttachmentCard attachmentUrl={selectedTicket.attachmentUrl} />
 
             {/* Custom Metadata (Web3 / Custom Payload details) */}
             {selectedTicket.metadata && (
@@ -1295,6 +1298,7 @@ export default function Tickets() {
                         <span>{formatTimeAgo(c.createdAt)}</span>
                       </div>
                       <p className="text-slate-800 font-medium whitespace-pre-wrap">{c.comment}</p>
+                      <TicketAttachmentCard attachmentUrl={c.attachmentUrl} compact />
                     </div>
                   ))}
                 </div>
@@ -1330,7 +1334,44 @@ export default function Tickets() {
 
             <div className="pt-4 border-t border-slate-100 space-y-3">
               <textarea rows={3} placeholder="Add reply or progress note..." value={replyText} onChange={(e) => setReplyText(e.target.value)} className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm" />
-              <button onClick={handleReplySubmit} disabled={replySubmitting} className="px-5 py-2 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 transition-colors">Post Response</button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={replyFileInputRef}
+                    type="file"
+                    id="reply-ticket-attachment"
+                    accept=".png,.jpg,image/png,image/jpeg"
+                    onChange={(e) => handleAttachmentSelect(e, setReplyAttachment, replyFileInputRef)}
+                    className="hidden"
+                  />
+                  <label
+                    htmlFor="reply-ticket-attachment"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 cursor-pointer transition-colors"
+                  >
+                    <Paperclip className="w-3.5 h-3.5 text-slate-500" />
+                    <span>{replyAttachment ? 'Change Image' : 'Attach Image'}</span>
+                  </label>
+                  <span className="text-[11px] text-slate-400 font-medium">.png or .jpg only (max 5MB)</span>
+                  {replyAttachment && (
+                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
+                      <span className="truncate max-w-[180px]">{replyAttachment.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReplyAttachment(null)
+                          if (replyFileInputRef.current) replyFileInputRef.current.value = ''
+                        }}
+                        className="text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <button onClick={handleReplySubmit} disabled={replySubmitting || !replyText.trim()} className="px-5 py-2 bg-indigo-600 text-white rounded-xl font-bold text-xs hover:bg-indigo-700 transition-colors disabled:opacity-50 cursor-pointer">
+                  {replySubmitting ? 'Posting...' : 'Post Response'}
+                </button>
+              </div>
             </div>
           </div>
         )}
