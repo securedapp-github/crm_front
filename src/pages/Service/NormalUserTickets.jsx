@@ -1,5 +1,16 @@
 import { useEffect, useState, useMemo, useRef } from 'react'
-import { getTickets, getTicketById, createTicket, addTicketComment, markTicketDone } from '../../api/ticket'
+import {
+  getTickets,
+  getTicketById,
+  createTicket,
+  addTicketComment,
+  markTicketDone,
+  validateTicketAttachment,
+  validateAndSelectTicketAttachment,
+  getAttachmentUrl,
+  isImageFile,
+  getSafeAttachmentFilename
+} from '../../api/ticket'
 import Modal from '../../components/Modal'
 import MyAssignedCard from '../../components/MyAssignedCard'
 import { useToast } from '../../components/ToastProvider'
@@ -26,7 +37,8 @@ import {
   Tag,
   Calendar,
   Check,
-  Zap
+  Zap,
+  ArrowUpRight
 } from 'lucide-react'
 
 const CATEGORIES = ['All', 'Bug', 'UI Issue', 'Access / Role', 'Feature Request', 'Other']
@@ -188,10 +200,68 @@ const renderStatusBadge = (s) => {
   )
 }
 
+export function TicketAttachmentCard({ attachmentUrl, label = 'Uploaded Attachment', compact = false }) {
+  if (!attachmentUrl) return null
+  const safeUrl = getAttachmentUrl(attachmentUrl)
+  if (!safeUrl) {
+    return (
+      <div className={compact ? 'mt-2 text-[11px] text-amber-700 font-medium' : 'rounded-2xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-800'}>
+        Attachment blocked or unavailable due to file security policy (.png or .jpg only).
+      </div>
+    )
+  }
+
+  const safeFilename = getSafeAttachmentFilename(attachmentUrl)
+  const safeImage = isImageFile(attachmentUrl)
+
+  return (
+    <div className={compact ? 'mt-2 rounded-xl border border-slate-200 bg-white p-2.5 space-y-2' : 'rounded-2xl border border-slate-200 bg-white p-4 text-xs space-y-2 shadow-2xs'}>
+      <div className="flex items-center justify-between gap-2">
+        <span className={compact ? 'inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 truncate' : 'font-extrabold text-slate-700 uppercase tracking-wider text-[11px] flex items-center gap-1.5'}>
+          <Paperclip className={compact ? 'w-3 h-3 text-indigo-600 shrink-0' : 'w-3.5 h-3.5 text-indigo-600'} />
+          <span className={compact ? 'truncate' : ''}>{compact ? safeFilename : label}</span>
+        </span>
+        <a
+          href={safeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-indigo-600 font-bold hover:text-indigo-800 text-[11px] shrink-0"
+        >
+          View / Download <ArrowUpRight className="w-3 h-3" />
+        </a>
+      </div>
+      {safeImage ? (
+        <div className={compact ? '' : 'mt-2 rounded-xl overflow-hidden border border-slate-200 max-h-56 bg-slate-50 flex items-center justify-center'}>
+          <img
+            src={safeUrl}
+            alt={compact ? 'Comment Attachment' : 'Ticket Attachment'}
+            className={compact ? 'max-h-40 w-auto rounded-lg border border-slate-200 object-contain bg-slate-50' : 'max-h-56 w-auto object-contain'}
+          />
+        </div>
+      ) : (
+        <div className={compact ? '' : 'p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between font-mono text-[11px] text-slate-700'}>
+          {!compact && <span className="truncate max-w-[280px]">{safeFilename}</span>}
+          <a
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            download={safeFilename}
+            className={compact ? 'inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-[11px]' : 'px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg transition-colors cursor-pointer'}
+          >
+            Download
+          </a>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function NormalUserTickets() {
   const { show } = useToast()
   const { user: currentUser, isDeptMember } = useCurrentUser()
   const searchInputRef = useRef(null)
+  const createFileInputRef = useRef(null)
+  const noteFileInputRef = useRef(null)
 
   const [tickets, setTickets] = useState([])
   const [loading, setLoading] = useState(true)
@@ -216,6 +286,7 @@ export default function NormalUserTickets() {
   const [selectedTicket, setSelectedTicket] = useState(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [note, setNote] = useState('')
+  const [noteAttachment, setNoteAttachment] = useState(null)
   const [posting, setPosting] = useState(false)
   const [markingDone, setMarkingDone] = useState(false)
 
@@ -380,11 +451,23 @@ export default function NormalUserTickets() {
     setCustomDate('')
   }
 
+  const handleAttachmentSelect = (e, onValidFile, inputRef) =>
+    validateAndSelectTicketAttachment(e, onValidFile, inputRef, show)
+
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
     if (!createForm.title.trim() || !createForm.description.trim()) {
       show('Title and Description required', 'error')
       return
+    }
+    if (createForm.attachment) {
+      const validation = validateTicketAttachment(createForm.attachment)
+      if (!validation.valid) {
+        show(validation.error, 'error')
+        setCreateForm((f) => ({ ...f, attachment: null }))
+        if (createFileInputRef.current) createFileInputRef.current.value = ''
+        return
+      }
     }
     setCreateSubmitting(true)
     try {
@@ -398,11 +481,12 @@ export default function NormalUserTickets() {
       if (res.data?.success) {
         show('Ticket submitted successfully!', 'success')
         setCreateForm({ title: '', category: 'Bug', priority: 'Medium', description: '', attachment: null })
+        if (createFileInputRef.current) createFileInputRef.current.value = ''
         setIsCreateOpen(false)
         fetchTicketsData()
       }
     } catch (err) {
-      show(err.response?.data?.message || 'Failed to submit ticket', 'error')
+      show(err.response?.data?.message || err.response?.data?.error || 'Failed to submit ticket', 'error')
     } finally {
       setCreateSubmitting(false)
     }
@@ -427,20 +511,32 @@ export default function NormalUserTickets() {
   const handlePostNote = async (e) => {
     e.preventDefault()
     if (!selectedTicket || !note.trim()) return
+    if (noteAttachment) {
+      const validation = validateTicketAttachment(noteAttachment)
+      if (!validation.valid) {
+        show(validation.error, 'error')
+        setNoteAttachment(null)
+        if (noteFileInputRef.current) noteFileInputRef.current.value = ''
+        return
+      }
+    }
     setPosting(true)
     try {
       const fd = new FormData()
       fd.append('comment', `📝 Internal note: ${note.trim()}`)
+      if (noteAttachment) fd.append('attachment', noteAttachment)
       const res = await addTicketComment(selectedTicket.id, fd)
       if (res.data?.success) {
         show('Note added', 'success')
         setNote('')
+        setNoteAttachment(null)
+        if (noteFileInputRef.current) noteFileInputRef.current.value = ''
         fetchTicketsData()
         // Refresh detail view
         openTicketDetail(selectedTicket.id)
       }
     } catch (err) {
-      show(err.response?.data?.message || 'Failed to add note', 'error')
+      show(err.response?.data?.message || err.response?.data?.error || 'Failed to add note', 'error')
     } finally {
       setPosting(false)
     }
@@ -450,6 +546,8 @@ export default function NormalUserTickets() {
     setDetailModalOpen(true)
     setLoadingDetail(true)
     setNote('')
+    setNoteAttachment(null)
+    if (noteFileInputRef.current) noteFileInputRef.current.value = ''
     try {
       const res = await getTicketById(ticketId)
       if (res.data?.success) {
@@ -465,6 +563,8 @@ export default function NormalUserTickets() {
   const closeDetailModal = () => {
     setDetailModalOpen(false)
     setSelectedTicket(null)
+    setNoteAttachment(null)
+    if (noteFileInputRef.current) noteFileInputRef.current.value = ''
   }
 
   return (
@@ -895,12 +995,14 @@ export default function NormalUserTickets() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">File Attachment <span className="text-slate-400 font-medium">(optional — screenshots, logs, or documents)</span></label>
+            <label className="block text-xs font-bold text-slate-700 mb-1">File Attachment <span className="text-slate-400 font-medium">(optional — .png or .jpg only (max 5MB))</span></label>
             <div className="flex items-center gap-3">
               <input
+                ref={createFileInputRef}
                 type="file"
                 id="normal-ticket-attachment"
-                onChange={(e) => setCreateForm((f) => ({ ...f, attachment: e.target.files[0] || null }))}
+                accept=".png,.jpg,image/png,image/jpeg"
+                onChange={(e) => handleAttachmentSelect(e, (file) => setCreateForm((f) => ({ ...f, attachment: file })), createFileInputRef)}
                 className="hidden"
               />
               <label
@@ -908,14 +1010,17 @@ export default function NormalUserTickets() {
                 className="inline-flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 cursor-pointer transition-colors"
               >
                 <Paperclip className="w-4 h-4 text-slate-500" />
-                {createForm.attachment ? 'Change File' : 'Attach File'}
+                {createForm.attachment ? 'Change Image' : 'Attach Image'}
               </label>
               {createForm.attachment && (
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
                   <span className="truncate max-w-[200px]">{createForm.attachment.name}</span>
                   <button
                     type="button"
-                    onClick={() => setCreateForm((f) => ({ ...f, attachment: null }))}
+                    onClick={() => {
+                      setCreateForm((f) => ({ ...f, attachment: null }))
+                      if (createFileInputRef.current) createFileInputRef.current.value = ''
+                    }}
                     className="text-slate-400 hover:text-rose-600 transition-colors"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -988,6 +1093,8 @@ export default function NormalUserTickets() {
               </div>
             )}
 
+            <TicketAttachmentCard attachmentUrl={selectedTicket.attachmentUrl} />
+
             {selectedTicket.comments && selectedTicket.comments.length > 0 && (
               <div className="space-y-3 pt-3 border-t border-slate-100">
                 <h4 className="text-xs font-extrabold uppercase text-slate-500">Activity & Resolution History ({selectedTicket.comments.length})</h4>
@@ -999,6 +1106,7 @@ export default function NormalUserTickets() {
                         <span>{formatTimeAgo(c.createdAt)}</span>
                       </div>
                       <p className="text-slate-800 font-medium whitespace-pre-wrap">{c.comment}</p>
+                      <TicketAttachmentCard attachmentUrl={c.attachmentUrl} compact />
                     </div>
                   ))}
                 </div>
@@ -1015,21 +1123,60 @@ export default function NormalUserTickets() {
                     placeholder="Post an internal note..."
                     className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                   />
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setNote('')}
-                      className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={posting || !note.trim()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                      {posting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />} Post Note
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={noteFileInputRef}
+                        type="file"
+                        id="normal-note-attachment"
+                        accept=".png,.jpg,image/png,image/jpeg"
+                        onChange={(e) => handleAttachmentSelect(e, setNoteAttachment, noteFileInputRef)}
+                        className="hidden"
+                      />
+                      <label
+                        htmlFor="normal-note-attachment"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 cursor-pointer transition-colors"
+                      >
+                        <Paperclip className="w-3.5 h-3.5 text-slate-500" />
+                        <span>{noteAttachment ? 'Change Image' : 'Attach Image'}</span>
+                      </label>
+                      <span className="text-[11px] text-slate-400 font-medium">.png or .jpg only (max 5MB)</span>
+                      {noteAttachment && (
+                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
+                          <span className="truncate max-w-[160px]">{noteAttachment.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNoteAttachment(null)
+                              if (noteFileInputRef.current) noteFileInputRef.current.value = ''
+                            }}
+                            className="text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNote('')
+                          setNoteAttachment(null)
+                          if (noteFileInputRef.current) noteFileInputRef.current.value = ''
+                        }}
+                        className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 transition-colors cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={posting || !note.trim()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        {posting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />} Post Note
+                      </button>
+                    </div>
                   </div>
                 </form>
                 <button
